@@ -2,13 +2,22 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:time_tracker/database/database.dart';
-import 'package:time_tracker/screens/main_screen.dart'; // Import the main screen with the navigation bar
+import 'package:time_tracker/screens/auth/auth_gate.dart';
+import 'package:time_tracker/services/auth_service.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(
-    Provider<AppDatabase>(
-      create: (context) => AppDatabase(),
-      dispose: (context, db) => db.close(),
+    MultiProvider(
+      providers: [
+        Provider<AppDatabase>(
+          create: (context) => AppDatabase(),
+          dispose: (context, db) => db.close(),
+        ),
+        ChangeNotifierProvider<AuthService>(
+          create: (context) => AuthService()..init(),
+        ),
+      ],
       child: const MyApp(),
     ),
   );
@@ -38,8 +47,8 @@ class MyApp extends StatelessWidget {
           backgroundColor: Colors.deepPurple,
         ),
       ),
-      // Use MainScreen as the home widget
-      home: const MainScreen(),
+      // AuthGate routes between setup, lock, and the main app.
+      home: const AuthGate(),
     );
   }
 }

@@ -40,6 +40,10 @@ dependencies:
   # State Management
   provider: ^6.1.2
 
+  # App-lock security (PIN stored as salted hash in OS keystore)
+  flutter_secure_storage: ^9.2.2
+  crypto: ^3.0.5
+
   # PDF Generation & Handling
   pdf: ^3.10.8
   printing: ^5.12.0

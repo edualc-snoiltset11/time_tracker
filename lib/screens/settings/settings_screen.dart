@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:time_tracker/database/database.dart';
+import 'package:time_tracker/screens/auth/setup_screen.dart';
+import 'package:time_tracker/services/auth_service.dart';
 import 'package:drift/drift.dart' as drift;
 
 class SettingsScreen extends StatefulWidget {
@@ -70,8 +72,156 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _enableLock() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const SetupScreen(popOnComplete: true),
+      ),
+    );
+  }
+
+  Future<void> _disableLock() async {
+    final pin = await _promptForText(
+      title: 'Disable App Lock',
+      label: 'Current PIN',
+      obscure: true,
+    );
+    if (pin == null || !mounted) return;
+    final ok = await context.read<AuthService>().disableLock(pin);
+    _showSnack(ok ? 'App lock disabled.' : 'Incorrect PIN.');
+  }
+
+  Future<void> _changePin() async {
+    final result = await _promptForPinChange();
+    if (result == null || !mounted) return;
+    final ok = await context
+        .read<AuthService>()
+        .changePin(currentPin: result.$1, newPin: result.$2);
+    _showSnack(ok ? 'PIN updated.' : 'Incorrect current PIN.');
+  }
+
+  Future<void> _updateRecovery() async {
+    final result = await _promptForRecovery();
+    if (result == null || !mounted) return;
+    await context
+        .read<AuthService>()
+        .updateRecovery(question: result.$1, answer: result.$2);
+    _showSnack('Recovery question updated.');
+  }
+
+  Future<String?> _promptForText({
+    required String title,
+    required String label,
+    bool obscure = false,
+  }) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          obscureText: obscure,
+          autofocus: true,
+          decoration: InputDecoration(labelText: label),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(context, controller.text),
+              child: const Text('Confirm')),
+        ],
+      ),
+    );
+  }
+
+  Future<(String, String)?> _promptForPinChange() {
+    final currentController = TextEditingController();
+    final newController = TextEditingController();
+    return showDialog<(String, String)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Change PIN'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: currentController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Current PIN'),
+            ),
+            TextField(
+              controller: newController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'New PIN'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.pop(context, (currentController.text, newController.text)),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<(String, String)?> _promptForRecovery() {
+    final questionController = TextEditingController();
+    final answerController = TextEditingController();
+    return showDialog<(String, String)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Update Recovery Question'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: questionController,
+              decoration: const InputDecoration(labelText: 'Question'),
+            ),
+            TextField(
+              controller: answerController,
+              decoration: const InputDecoration(labelText: 'Answer'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              if (questionController.text.trim().isEmpty ||
+                  answerController.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(
+                  context, (questionController.text.trim(), answerController.text));
+            },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
     return Scaffold(
       body: Form(
         key: _formKey,
@@ -112,6 +262,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 });
               },
             ),
+            const Divider(height: 32),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Security',
+                  style:
+                      TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            SwitchListTile(
+              title: const Text('App Lock'),
+              subtitle: const Text('Require a PIN each time the app starts.'),
+              value: auth.isPinConfigured,
+              onChanged: (value) =>
+                  value ? _enableLock() : _disableLock(),
+            ),
+            if (auth.isPinConfigured) ...[
+              ListTile(
+                title: const Text('Change PIN'),
+                trailing: const Icon(Icons.password),
+                onTap: _changePin,
+              ),
+              ListTile(
+                title: const Text('Update Recovery Question'),
+                trailing: const Icon(Icons.help_outline),
+                onTap: _updateRecovery,
+              ),
+            ],
             const SizedBox(height: 32),
             ElevatedButton(
               onPressed: _saveSettings,
