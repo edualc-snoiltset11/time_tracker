@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:time_tracker/database/database.dart';
+import 'package:time_tracker/services/auth_service.dart';
 import 'package:drift/drift.dart' as drift;
 
 class SettingsScreen extends StatefulWidget {
@@ -70,6 +71,130 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _changePassword() async {
+    final oldController = TextEditingController();
+    final newController = TextEditingController();
+    final confirmController = TextEditingController();
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Change Password'),
+        content: Form(
+          key: dialogFormKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: oldController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Current Password'),
+                validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+              ),
+              TextFormField(
+                controller: newController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'New Password'),
+                validator: (v) =>
+                    (v == null || v.length < 4) ? 'At least 4 characters' : null,
+              ),
+              TextFormField(
+                controller: confirmController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Confirm New Password'),
+                validator: (v) =>
+                    v != newController.text ? 'Passwords do not match' : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (dialogFormKey.currentState!.validate()) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Change'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final auth = context.read<AuthService>();
+    final success = await auth.changePassword(
+      oldController.text,
+      newController.text,
+    );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(success
+              ? 'Password changed successfully.'
+              : 'Current password is incorrect.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _removeLock() async {
+    final passwordController = TextEditingController();
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove App Lock'),
+        content: Form(
+          key: dialogFormKey,
+          child: TextFormField(
+            controller: passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Current Password'),
+            validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (dialogFormKey.currentState!.validate()) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final auth = context.read<AuthService>();
+    final success = await auth.removePassword(passwordController.text);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(success
+              ? 'App lock removed. You will set a new password on next launch.'
+              : 'Current password is incorrect.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -111,6 +236,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _showLetterhead = value;
                 });
               },
+            ),
+            const SizedBox(height: 24),
+            const Divider(),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Security', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              title: const Text('Change App Lock Password'),
+              leading: const Icon(Icons.password),
+              onTap: _changePassword,
+            ),
+            ListTile(
+              title: const Text('Remove App Lock'),
+              leading: const Icon(Icons.lock_open),
+              onTap: _removeLock,
+            ),
+            ListTile(
+              title: const Text('Lock Now'),
+              leading: const Icon(Icons.lock_outline),
+              onTap: () => context.read<AuthService>().lock(),
             ),
             const SizedBox(height: 32),
             ElevatedButton(
